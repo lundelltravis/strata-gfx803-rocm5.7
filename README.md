@@ -238,6 +238,8 @@ This port was written with coding assistance from **OpenCode** and **Nemotron3.5
 - **strata-gfx906** — [xxDoman/strata-gfx906](https://github.com/xxDoman/strata-gfx906): the template for this port. Proves the wave64 HIP compat path (`STRATA_HIP_GFX906`) works on gfx906, which shares wave64 with gfx803.
 - **gfx803_rocm** — [robertrosenbusch/gfx803_rocm](https://github.com/robertrosenbusch/gfx803_rocm): ROCm on Polaris (gfx803).
 - **gfx803_rocm57_pt23** — [robertrosenbusch/gfx803_rocm57_pt23](https://github.com/robertrosenbusch/gfx803_rocm57_pt23): ROCm 5.7 + PyTorch 2.3 on Polaris, source of the gfx803 environment variables used in this Dockerfile.
+- **Strata issue #8332** — [Niko1221/Strata#8332](https://github.com/Niko1221/Strata/issues/8332): an open issue in the Strata repo covering related work in a different approach. Noted here for awareness; no connection or fix is implied.
+- **vramcalculator/strata-gfx803** — [vramcalculator/strata-gfx803](https://github.com/vramcalculator/strata-gfx803): a parallel effort running Strata on gfx803. Not borrowed from; noted here as related work in a different approach.
 
 ## License
 
