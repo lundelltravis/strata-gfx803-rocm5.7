@@ -1,0 +1,96 @@
+Below is a technical specification and source log. Read the entire text carefully.
+
+=== SYSTEM DIAGNOSTIC & INFERENCE CLUSTER LOG ===
+Cluster: bench-node-alpha (Debian 13, Kernel 6.17.13-amd64)
+Date Range: 2026-12-20 00:00:00 UTC to 2026-12-20 06:45:00 UTC
+Subsystem: Multi-GPU ROCm/Vulkan Worker + Reverse Proxy + Vector Store
+Seed Nonce: 9f4c-82a1-7b3d-4e90 (unique run identifier to prevent prefix caching)
+
+[2026-12-20 00:00:04.112] INFO  systemd[1]: Started benchmark-worker.service - Local LLM Inference Daemon.
+[2026-12-20 00:00:05.847] INFO  kernel: amdgpu 0000:01:00.0: amdgpu: VRAM: 8192M 0x000000F400000000 - 0x000000F5FFFFFFFF (8192M used)
+[2026-12-20 00:00:05.859] INFO  kernel: amdgpu 0000:06:00.0: amdgpu: VRAM: 8192M 0x000000F600000000 - 0x000000F7FFFFFFFF (8192M used)
+[2026-12-20 00:00:06.104] INFO  kernel: amdgpu 0000:08:00.0: amdgpu: VRAM: 8192M 0x000000F800000000 - 0x000000F9FFFFFFFF (8192M used)
+[2026-12-20 00:00:08.331] INFO  rocm-smi[412]: GPU[0] power cap set to 90W; GPU[1] power cap set to 90W; GPU[2] power cap set to 85W.
+[2026-12-20 00:00:11.902] INFO  dockerd[608]: Container litellm-proxy (id=a8f29c11d4) healthy; listening on 0.0.0.0:4000.
+[2026-12-20 00:00:12.445] INFO  dockerd[608]: Container caddy-edge (id=c3e10b77a9) reloaded TLS certificate for internal.bench.local.
+[2026-12-20 00:00:14.008] INFO  worker[921]: Loading GGUF model Qwen3.5-35B-A3B-Q4_K_M.gguf (total tensors: 642, size: 19.4 GiB).
+[2026-12-20 00:00:19.772] INFO  worker[921]: Tensor split ratio configured as [0.36, 0.34, 0.30] across PCIe devices 01:00.0, 06:00.0, 08:00.0.
+[2026-12-20 00:00:26.154] INFO  worker[921]: KV cache pre-allocated: ctx_size=8192, cache_type_k=q8_0, cache_type_v=q8_0, footprint=612 MiB.
+[2026-12-20 00:00:28.409] INFO  worker[921]: Model ready in 14.401 s. Awaiting incoming OpenAI-compatible completions on port 8081.
+[2026-12-20 00:02:15.118] INFO  caddy[702]: POST /v1/chat/completions client=10.42.0.14 model=bench-moe status=200 bytes_in=482 bytes_out=1209 latency_ms=6412
+[2026-12-20 00:04:41.903] INFO  netdata[815]: Metric snapshot cpu_util=18.4% ram_used=11.2GiB/31.1GiB swap_used=0.0GiB pcie_rx_mb=412.7 pcie_tx_mb=388.2
+[2026-12-20 00:07:09.224] INFO  worker[921]: req_id=104f-a2 prefill_tokens=142 prefill_ms=684 eval_tokens=198 eval_ms=9811 expert_cache_hit=96.1%
+[2026-12-20 00:11:33.501] INFO  worker[921]: req_id=104f-b8 prefill_tokens=880 prefill_ms=4210 eval_tokens=256 eval_ms=12690 expert_cache_hit=96.8%
+[2026-12-20 00:15:00.012] INFO  cron[1024]: Executing scheduled pg_dump backup for litellm_metrics database.
+[2026-12-20 00:15:07.883] INFO  cron[1024]: Backup archive litellm_20261220.sql.zst written (48.7 MiB, ratio 4.2:1).
+[2026-12-20 00:18:22.441] INFO  worker[921]: req_id=105c-01 prefill_tokens=1536 prefill_ms=7388 eval_tokens=312 eval_ms=15204 expert_cache_hit=97.2%
+[2026-12-20 00:22:49.719] INFO  netdata[815]: GPU[0] temp=64C fan=48% power=87.4W; GPU[1] temp=68C fan=53% power=88.9W; GPU[2] temp=61C fan=45% power=82.1W.
+[2026-12-20 00:27:14.006] INFO  vector-db[551]: Periodic HNSW index compaction complete (vectors=142810, segments=4, duration=3.14s).
+[2026-12-20 00:31:05.622] INFO  worker[921]: req_id=106d-19 prefill_tokens=2048 prefill_ms=9812 eval_tokens=128 eval_ms=6340 expert_cache_hit=95.9%
+[2026-12-20 00:36:40.917] INFO  caddy[702]: GET /healthz client=127.0.0.1 status=200 latency_ms=1
+[2026-12-20 00:42:18.305] INFO  crowdsec[489]: Bouncer sync complete; active decisions=1248, local_whitelist_hits=312.
+[2026-12-20 00:48:55.114] INFO  worker[921]: req_id=107e-44 prefill_tokens=512 prefill_ms=2450 eval_tokens=400 eval_ms=19780 expert_cache_hit=97.4%
+[2026-12-20 00:55:12.889] INFO  netdata[815]: Disk I/O nvme0n1 read=14.2MB/s write=2.8MB/s await=0.4ms; sda1 read=0.1MB/s write=0.0MB/s await=1.1ms.
+[2026-12-20 01:02:39.442] INFO  worker[921]: req_id=108f-90 prefill_tokens=3104 prefill_ms=14980 eval_tokens=210 eval_ms=10315 expert_cache_hit=96.6%
+[2026-12-20 01:09:11.003] INFO  mqtt-bridge[612]: Published 18 telemetry payloads to broker tcp://10.42.0.5:1883 without retransmission.
+[2026-12-20 01:14:27.558] WARN  kernel: amdgpu 0000:08:00.0: pcie_link_speed degraded from Gen3 x1 (8.0 GT/s) to Gen1 x1 (2.5 GT/s) during idle power transition.
+[2026-12-20 01:14:28.104] INFO  worker[921]: req_id=109a-12 prefill_tokens=2890 prefill_ms=29411 eval_tokens=180 eval_ms=14220 expert_cache_hit=96.2%
+[2026-12-20 01:14:29.002] WARN  netdata[815]: Alert triggered: inference_prefill_latency_high (value=98.3 tok/s, threshold=150.0 tok/s) on worker[921].
+[2026-12-20 01:16:04.773] INFO  systemd[1]: Starting pcie-aspm-retrain.service - Force PCIe Link Retraining Helper.
+[2026-12-20 01:16:06.118] INFO  kernel: amdgpu 0000:08:00.0: pcie_link_speed restored to Gen3 x1 (8.0 GT/s) after ASPM disable.
+[2026-12-20 01:19:45.229] INFO  worker[921]: req_id=109b-07 prefill_tokens=2890 prefill_ms=13870 eval_tokens=180 eval_ms=8890 expert_cache_hit=96.9%
+[2026-12-20 01:25:10.664] INFO  netdata[815]: Alert cleared: inference_prefill_latency_high returned to normal (208.3 tok/s).
+[2026-12-20 01:33:18.991] INFO  caddy[702]: POST /v1/embeddings client=10.42.0.19 model=nomic-embed-text status=200 bytes_in=2048 bytes_out=3120 latency_ms=84
+[2026-12-20 01:40:02.417] INFO  worker[921]: req_id=110c-31 prefill_tokens=1024 prefill_ms=4910 eval_tokens=512 eval_ms=25104 expert_cache_hit=97.6%
+[2026-12-20 01:47:55.128] INFO  vector-db[551]: Query batch latency p50=11.4ms p95=24.8ms p99=41.2ms across 64 concurrent cosine lookups.
+[2026-12-20 01:54:21.706] INFO  dockerd[608]: Image prune dry-run skipped; 0 dangling layers found in /var/lib/docker.
+[2026-12-20 02:01:08.339] INFO  worker[921]: req_id=111d-55 prefill_tokens=3750 prefill_ms=18010 eval_tokens=333 eval_ms=16190 expert_cache_hit=97.5%
+[2026-12-20 02:08:44.812] INFO  netdata[815]: GPU[0] temp=66C fan=50% power=88.1W; GPU[1] temp=71C fan=58% power=89.6W; GPU[2] temp=63C fan=47% power=84.0W.
+[2026-12-20 02:15:30.005] INFO  systemd[1]: Starting logrotate.service - Rotate log files.
+[2026-12-20 02:15:31.224] INFO  systemd[1]: Finished logrotate.service.
+[2026-12-20 02:22:19.488] INFO  worker[921]: req_id=112e-08 prefill_tokens=640 prefill_ms=3088 eval_tokens=220 eval_ms=10812 expert_cache_hit=96.4%
+[2026-12-20 02:29:51.903] ERROR litellm[608]: Upstream timeout after 30.0s for key=user_elizabeth model=Smart-Qwen3.5-9B route=local-fallback.
+[2026-12-20 02:29:52.011] INFO  litellm[608]: Retrying request on secondary route=OR-Nemotron3.5 (attempt 1/2).
+[2026-12-20 02:29:56.442] INFO  litellm[608]: Secondary route succeeded status=200 latency_ms=4431 tokens_out=418.
+[2026-12-20 02:35:14.775] INFO  worker[921]: req_id=113f-14 prefill_tokens=4096 prefill_ms=19650 eval_tokens=190 eval_ms=9410 expert_cache_hit=96.7%
+[2026-12-20 02:41:09.122] INFO  tailscaled[519]: Peer 100.64.0.12 (relay=ord) direct connection established, RTT=14.2ms.
+[2026-12-20 02:48:33.661] INFO  worker[921]: req_id=114g-22 prefill_tokens=1920 prefill_ms=9215 eval_tokens=440 eval_ms=21560 expert_cache_hit=97.1%
+[2026-12-20 02:55:02.884] INFO  netdata[815]: Memory pressure low; page cache=18.9GiB, active_anon=9.4GiB, slab_reclaimable=1.2GiB.
+[2026-12-20 03:03:17.449] INFO  caddy[702]: POST /v1/chat/completions client=10.42.0.22 model=bench-moe status=200 bytes_in=1540 bytes_out=2890 latency_ms=18402
+[2026-12-20 03:11:48.105] WARN  worker[921]: Expert cache eviction spike on GPU[1]: evicted=142 experts in 10s window due to abrupt domain shift (SQL to GLSL).
+[2026-12-20 03:11:49.002] INFO  worker[921]: req_id=115h-77 prefill_tokens=1280 prefill_ms=6190 eval_tokens=300 eval_ms=17890 expert_cache_hit=88.4%
+[2026-12-20 03:16:22.519] INFO  worker[921]: req_id=115h-91 prefill_tokens=1280 prefill_ms=6112 eval_tokens=300 eval_ms=14720 expert_cache_hit=96.3%
+[2026-12-20 03:24:05.887] INFO  kernel: EXT4-fs (nvme0n1p2): re-mounted. Quota mode: none.
+[2026-12-20 03:31:40.214] INFO  vector-db[551]: Snapshot persisted to /data/qdrant/snapshots/daily-20261220.snapshot (1.84 GiB).
+[2026-12-20 03:39:11.663] INFO  worker[921]: req_id=116j-04 prefill_tokens=2560 prefill_ms=12290 eval_tokens=256 eval_ms=12540 expert_cache_hit=97.0%
+[2026-12-20 03:46:58.301] INFO  mqtt-bridge[612]: Heartbeat OK; queue_depth=0, dropped_frames=0.
+[2026-12-20 03:54:12.994] INFO  netdata[815]: GPU[0] temp=65C fan=49% power=87.8W; GPU[1] temp=70C fan=56% power=89.1W; GPU[2] temp=62C fan=46% power=83.5W.
+[2026-12-20 04:02:27.118] INFO  worker[921]: req_id=117k-18 prefill_tokens=3584 prefill_ms=17210 eval_tokens=128 eval_ms=6290 expert_cache_hit=96.9%
+[2026-12-20 04:10:04.552] INFO  crowdsec[489]: Parsed 42190 caddy access lines; 0 brute-force alerts raised in past 4 hours.
+[2026-12-20 04:18:39.880] INFO  worker[921]: req_id=118l-29 prefill_tokens=768 prefill_ms=3695 eval_tokens=384 eval_ms=18820 expert_cache_hit=97.3%
+[2026-12-20 04:26:51.007] INFO  kernel: tcp_bbr: congestion window stabilized at 142 MSS on interface enp4s0.
+[2026-12-20 04:34:15.443] INFO  worker[921]: req_id=119m-63 prefill_tokens=2048 prefill_ms=9840 eval_tokens=512 eval_ms=25088 expert_cache_hit=97.4%
+[2026-12-20 04:42:08.912] INFO  netdata[815]: Metric snapshot cpu_util=21.7% ram_used=11.4GiB/31.1GiB swap_used=0.0GiB pcie_rx_mb=428.1 pcie_tx_mb=401.5
+[2026-12-20 04:50:33.226] INFO  caddy[702]: POST /v1/chat/completions client=10.42.0.14 model=bench-moe status=200 bytes_in=3100 bytes_out=1820 latency_ms=21904
+[2026-12-20 04:58:19.774] INFO  worker[921]: req_id=120n-81 prefill_tokens=1500 prefill_ms=7210 eval_tokens=275 eval_ms=13480 expert_cache_hit=96.8%
+[2026-12-20 05:06:44.119] INFO  systemd[1]: Starting apt-daily.service - Daily apt download activities.
+[2026-12-20 05:06:51.002] INFO  systemd[1]: Finished apt-daily.service (0 upgrades queued for rocm-dkms).
+[2026-12-20 05:14:28.665] INFO  worker[921]: req_id=121p-05 prefill_tokens=3200 prefill_ms=15390 eval_tokens=400 eval_ms=19600 expert_cache_hit=97.2%
+[2026-12-20 05:22:10.338] INFO  vector-db[551]: GC reclaimed 112 deleted point IDs from collection home_docs_v3.
+[2026-12-20 05:30:47.901] INFO  worker[921]: req_id=122q-19 prefill_tokens=4096 prefill_ms=19720 eval_tokens=256 eval_ms=12510 expert_cache_hit=97.1%
+[2026-12-20 05:38:15.442] INFO  netdata[815]: GPU[0] temp=64C fan=48% power=87.2W; GPU[1] temp=69C fan=54% power=88.5W; GPU[2] temp=61C fan=45% power=82.9W.
+[2026-12-20 05:46:02.778] INFO  worker[921]: req_id=123r-40 prefill_tokens=1024 prefill_ms=4920 eval_tokens=192 eval_ms=9408 expert_cache_hit=96.7%
+[2026-12-20 05:53:49.115] INFO  caddy[702]: GET /metrics client=10.42.0.5 status=200 latency_ms=14
+[2026-12-20 06:01:23.550] INFO  worker[921]: req_id=124s-52 prefill_tokens=2560 prefill_ms=12310 eval_tokens=320 eval_ms=15680 expert_cache_hit=97.3%
+[2026-12-20 06:09:11.884] INFO  mqtt-bridge[612]: Published 22 telemetry payloads to broker tcp://10.42.0.5:1883 without retransmission.
+[2026-12-20 06:17:38.229] INFO  worker[921]: req_id=125t-68 prefill_tokens=3840 prefill_ms=18440 eval_tokens=333 eval_ms=16310 expert_cache_hit=97.4%
+[2026-12-20 06:25:04.661] INFO  netdata[815]: Metric snapshot cpu_util=19.1% ram_used=11.3GiB/31.1GiB swap_used=0.0GiB pcie_rx_mb=419.5 pcie_tx_mb=394.8
+[2026-12-20 06:33:29.993] INFO  worker[921]: req_id=126u-74 prefill_tokens=512 prefill_ms=2460 eval_tokens=256 eval_ms=12540 expert_cache_hit=96.9%
+[2026-12-20 06:41:12.408] INFO  worker[921]: req_id=127v-88 prefill_tokens=1792 prefill_ms=8610 eval_tokens=128 eval_ms=6272 expert_cache_hit=96.8%
+[2026-12-20 06:45:00.001] INFO  systemd[1]: Benchmark capture window closed cleanly.
+=== END OF LOG ===
+
+Based strictly on the text above:
+1. List every unique error, warning, or bottleneck mentioned.
+2. Identify the exact timestamp where the first anomaly occurs.
+3. Provide a 3-sentence summary of the root cause.

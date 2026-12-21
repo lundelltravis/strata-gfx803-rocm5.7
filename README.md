@@ -202,6 +202,26 @@ decode speed.
 You can also increase `MAX_CONTEXT` in `.env` (default 4096) for longer
 contexts, at the cost of more VRAM/RAM per request.
 
+## Benchmark comparison
+
+Results below are from a first-run baseline comparing Strata against
+llama.cpp on the same hardware (dual gfx803, RX 570 + RX 580). The models
+and engines differ, so treat these as illustrative rather than definitive.
+
+| Metric | Strata | llama.cpp |
+|--------|--------|-----------|
+| Model | Qwen4-35B-A3B-Q3 | Qwen3.5-35B-A3B-Q4_K_M |
+| Context window | 12288 tokens | 8192 tokens |
+| Prefill speed | ~242 tok/s | ~208 tok/s |
+| Decode speed | ~22.1 tok/s | ~20.2 tok/s |
+| Expert cache hit | 98-99% | N/A |
+
+**Constraints:**
+- **Different models:** Strata ran Qwen4-35B-A3B-Q3; llama.cpp ran Qwen3.5-35B-A3B-Q4_K_M. Different quantizations and model versions affect speed.
+- **Different engines:** Strata uses its own MoE expert-cache engine; llama.cpp uses its own MoE implementation with recency caching. They are not directly comparable.
+- **Settings may vary:** Each engine was run with its own default settings; results may change with different flags.
+- **First run baseline:** This is a single set of measurements. Your results may vary with different hardware, models, or settings.
+
 ## Dual-GPU layer split
 
 On HIP/gfx803 there is no `--expert-cache-remote` (CUDA-only). The only way to use
