@@ -40,7 +40,7 @@ services:
     environment:
       - STRATA_ARENA_HOSTMALLOC=${STRATA_ARENA_HOSTMALLOC}
     ports:
-      - "127.0.0.1:${STRATA_PORT}:${STRATA_PORT}"
+      - "${STRATA_PORT}:${STRATA_PORT}"
     volumes:
       # Mount your MODEL_DIR (parent of qwen4-35b-iq3xxs-strata/) to /models
       # Inside the container, models live at /models/qwen4-35b-iq3xxs-strata/
