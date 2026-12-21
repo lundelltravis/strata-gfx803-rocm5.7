@@ -36,9 +36,9 @@ ENV TORCH_BLAS_PREFER_HIPBLASLT=0
 ENV USE_ROCM=1
 ENV USE_NINJA=1
 
-ARG STRATA_REF=v0.2.35
+ARG STRATA_REF=v0.2.35   # pinned to a known-good release
 ARG HIP_ARCH=gfx803
-ARG JOBS=4
+ARG JOBS=1               # default 1 to avoid OOM on 16 GB systems
 
 SHELL ["/bin/bash", "-c"]
 

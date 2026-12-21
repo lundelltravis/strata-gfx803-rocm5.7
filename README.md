@@ -13,13 +13,12 @@ with gfx803-specific patches for the `__device__` global-variable crash on Polar
 | Check | Result |
 |-------|--------|
 | Build (`docker build`) | ✅ Succeeds (~30 min) |
-| Both gfx803 GPUs visible | ✅ (`rocminfo` lists RX 570 + RX 580) |
+| Dual gfx803 GPUs visible | ✅ (`rocminfo` lists RX 570 + RX 580) |
 | `strata --help` | ✅ Full output |
 | Model loads and session starts | ✅ Engine 0.1.88 |
 | Inference (single-shot `strata generate`) | ✅ EXIT 0 |
 | Decode speed (single-shot, file-tier experts) | ~6.2 tok/s (16 GB RAM) |
 | Decode speed (HTTP server, layer split) | ~18-19 tok/s (16 GB RAM) |
-| Prefill speed | ~1.1 tok/s |
 | **HTTP server (`--serve`)** | ✅ OpenAI-/Anthropic-compatible API |
 | **Dual-GPU layer split (`--layer-split`)** | ✅ Layers split across GPU 0 and GPU 1 |
 
@@ -92,8 +91,8 @@ From the `strata-gfx803/` directory:
 docker build -f Dockerfile_rocm57_strata -t strata-gfx803:v1 .
 ```
 
-Build time is ~26–30 minutes (with `-j1`). Use `--build-arg JOBS=N` to change
-parallelism if needed.
+Build time is ~30 minutes (with `-j1`). Use `--build-arg JOBS=N` to change
+parallelism; on 16 GB systems, higher values risk OOM.
 
 ### 3. Prepare model files
 
@@ -148,7 +147,7 @@ python3 strata-src/terminal/tools/make_profile.py --no-base --n-layer 40 --n-exp
 ./run.sh --tokens "1,2,3,4,5"
 ```
 
-**HTTP server with dual-GPU layer split (OpenAI-compatible API):**
+**HTTP server with multi-GPU layer split (OpenAI-compatible API):**
 
 ```bash
 ./run.sh --serve              # port 8080, layer split at layer 20 across both GPUs
@@ -174,6 +173,8 @@ curl http://localhost:8080/v1/completions -H "Content-Type: application/json" \
 
 Connect OpenWebUI or any OpenAI-compatible client to `http://localhost:8080/v1`.
 
+> **Warning:** The server JSON (`strata-gfx803.json`) sets `"host": "0.0.0.0"` inside the container. When using `docker-compose.yml`, the port is bound to `127.0.0.1` only, so the API is not exposed on your LAN. If you run the container directly with `docker run -p 8080:8080`, the API will be exposed on all interfaces with no authentication — do not expose it on untrusted networks.
+
 > **Note:** `./run.sh` accepts raw token IDs via `--tokens`, not plain text.
 > Tokenize your text with your own tokenizer before passing IDs to `--tokens`.
 
@@ -195,8 +196,8 @@ experts are read from disk via mmap — slower but works. With 32+ GB RAM, the
 arena fits in memory and decode is faster.
 
 On 16 GB systems, `STRATA_ARENA_HOSTMALLOC=1` (the default) lets the expert
-arena use host malloc instead of pinned GPU memory, which I observed improves
-decode speed on this hardware.
+arena use host malloc instead of pinned GPU memory, which potentially improves
+decode speed.
 
 You can also increase `MAX_CONTEXT` in `.env` (default 4096) for longer
 contexts, at the cost of more VRAM/RAM per request.

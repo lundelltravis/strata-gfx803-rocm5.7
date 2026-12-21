@@ -38,13 +38,6 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      - HSA_OVERRIDE_GFX_VERSION=${HSA_OVERRIDE_GFX_VERSION}
-      - ROCM_ARCH=${ROCM_ARCH}
-      - PYTORCH_ROCM_ARCH=${PYTORCH_ROCM_ARCH}
-      - ROC_ENABLE_PRE_VEGA=${ROC_ENABLE_PRE_VEGA}
-      - TORCH_BLAS_PREFER_HIPBLASLT=${TORCH_BLAS_PREFER_HIPBLASLT}
-      - USE_ROCM=${USE_ROCM}
-      - USE_NINJA=${USE_NINJA}
       - STRATA_ARENA_HOSTMALLOC=${STRATA_ARENA_HOSTMALLOC}
     ports:
       - "127.0.0.1:${STRATA_PORT}:${STRATA_PORT}"
@@ -65,7 +58,9 @@ services:
       - bash
       - -c
       - |
-        sed "s/%%MAX_CONTEXT%%/${MAX_CONTEXT:-4096}/g" /opt/strata-gfx803.json > /tmp/strata-config.json
+        sed -e "s/%%MAX_CONTEXT%%/${MAX_CONTEXT:-4096}/g" \
+            -e "s/%%LAYER_SPLIT%%/${LAYER_SPLIT:-20}/g" \
+            /opt/strata-gfx803.json > /tmp/strata-config.json
         python /opt/strata/terminal/serve/server.py --engine strata --config /tmp/strata-config.json --port ${STRATA_PORT}
 
 networks:

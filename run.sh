@@ -52,12 +52,10 @@ TRUNK_GGUF="$MODEL_SUBDIR/trunk40.gguf"
 EXPERT_PROFILE="$MODEL_SUBDIR/expert-profile.bin"
 COMPOSE_FILE="$(cd "$(dirname "$0")" && pwd)/docker-compose.yml"
 
-# ---------- defaults ----------
-SERVE=0
-LAYER_SPLIT="${LAYER_SPLIT:-20}"
-TOKENS=""
-TOKENS_FILE=""
-PROMPT=""
+# Export variables that compose needs
+export LAYER_SPLIT="${LAYER_SPLIT:-20}"
+export MAX_CONTEXT="${MAX_CONTEXT:-4096}"
+export STRATA_PORT="${STRATA_PORT:-8080}"
 
 # ---------- parse args ----------
 while [[ $# -gt 0 ]]; do
@@ -123,7 +121,7 @@ if [[ $SERVE -eq 1 ]]; then
 
   # Inside the container, models are mounted at /models (see docker-compose.yml volumes).
   cd "$MODEL_DIR"
-  docker compose -f "$COMPOSE_FILE" run --rm strata-rocm57
+  docker compose -f "$COMPOSE_FILE" run --rm --service-ports strata-rocm57
 else
   if [[ -z "$TOKENS" ]]; then
     echo "Usage: $0 --tokens \"1,2,3\" | --tokens-file path.txt" >&2
