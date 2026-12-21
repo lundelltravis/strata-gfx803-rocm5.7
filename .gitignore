@@ -1,0 +1,25 @@
+# User-specific environment (contains paths, never commit)
+.env
+
+# Large model files (regenerate per user)
+*.gguf
+pack/
+*.bin
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Build artifacts
+build-hip/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# models
+models/
+

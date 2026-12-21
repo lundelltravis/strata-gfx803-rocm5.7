@@ -1,0 +1,73 @@
+services:
+  # ---------------------
+  # strata-rocm57 (gfx803 port on ROCm 5.7)
+  # Runs Strata as an OpenAI/Anthropic-compatible HTTP inference server with
+  # layer splitting across both gfx803 GPUs (RX 570 + RX 580).
+  #
+  # Architecture:
+  #   `strata --serve`        = engine's native token protocol (stdin/stdout)
+  #   terminal/serve/server.py = Python HTTP server wrapping the engine
+  #
+  # The Python server spawns `strata --serve` as a subprocess and exposes:
+  #   GET  /v1/models
+  #   POST /v1/chat/completions  (OpenAI-compatible, stream + non-stream)
+  #   POST /v1/messages          (Anthropic-compatible)
+  #   GET  /health, /props, /slots, /mcp
+  #
+  # Query from the host: curl http://localhost:8080/v1/completions ...
+  # ---------------------
+  strata-rocm57:
+    build:
+      context: .
+      dockerfile: Dockerfile_rocm57_strata
+    image: strata-gfx803:v1
+    container_name: strata-gfx803
+    init: true
+    restart: "no"
+    user: "65534:65534"
+    tty: true
+    stdin_open: true
+    env_file:
+      - .env
+    devices:
+      - /dev/dri:/dev/dri
+      - /dev/kfd:/dev/kfd
+    group_add:
+      - "${RENDER_GROUP}"
+      - "${VIDEO_GROUP}"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - HSA_OVERRIDE_GFX_VERSION=${HSA_OVERRIDE_GFX_VERSION}
+      - ROCM_ARCH=${ROCM_ARCH}
+      - PYTORCH_ROCM_ARCH=${PYTORCH_ROCM_ARCH}
+      - ROC_ENABLE_PRE_VEGA=${ROC_ENABLE_PRE_VEGA}
+      - TORCH_BLAS_PREFER_HIPBLASLT=${TORCH_BLAS_PREFER_HIPBLASLT}
+      - USE_ROCM=${USE_ROCM}
+      - USE_NINJA=${USE_NINJA}
+      - STRATA_ARENA_HOSTMALLOC=${STRATA_ARENA_HOSTMALLOC}
+    ports:
+      - "127.0.0.1:${STRATA_PORT}:${STRATA_PORT}"
+    volumes:
+      # Mount your MODEL_DIR (parent of qwen4-35b-iq3xxs-strata/) to /models
+      # Inside the container, models live at /models/qwen4-35b-iq3xxs-strata/
+      - ${MODEL_DIR}:/models:ro
+    networks:
+      - backend-net
+    # Default: start the Python HTTP server wrapping `strata --serve`.
+    # The config at /opt/strata-gfx803.json (COPY'd into the image) references
+    # model files at /models/... (mounted volume) and sets --layer-split 20
+    # (GPU 0: layers 0-19, GPU 1: layers 20-39).
+    # MAX_CONTEXT from .env is substituted into the config at startup via sed.
+    # Override at runtime:
+    #   docker compose run strata-rocm57 --help
+    command:
+      - bash
+      - -c
+      - |
+        sed "s/%%MAX_CONTEXT%%/${MAX_CONTEXT:-4096}/g" /opt/strata-gfx803.json > /tmp/strata-config.json
+        python /opt/strata/terminal/serve/server.py --engine strata --config /tmp/strata-config.json --port ${STRATA_PORT}
+
+networks:
+  backend-net:
+    driver: bridge

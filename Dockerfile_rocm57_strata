@@ -1,0 +1,211 @@
+# Strata engine, EXPERIMENTAL gfx803 (Polaris) port on ROCm 5.7.
+#
+# This project ports Niko1221/Strata to AMD gfx803 (Polaris: RX 4xx/5xx class)
+# GPUs using ROCm 5.7, which still supports Polaris (unlike ROCm 6.4+ which
+# dropped pre-Vega support).
+#
+# Builds on the template from xxDoman/strata-gfx906 (same wave64 HIP path,
+# reused here for gfx803 since gfx803 is also wave64).
+#
+# Build:   docker build -f Dockerfile_rocm57_strata -t strata-gfx803:v1 .
+# Options: --build-arg STRATA_REF=<tag-or-commit>   (pin once a build works)
+#          --build-arg JOBS=4                       (use 2 if the build is killed
+#                                                    by OOM / exit 137)
+#
+# Uses the official rocm/pytorch:rocm5.7 image directly (no PyTorch-from-source
+# build).
+#
+# NO apt-get anywhere; not needed.
+#
+# Faster iteration than rebuilding the image each time:
+#   docker run -it --rm --device=/dev/kfd --device=/dev/dri --group-add=video \
+#     --ipc=host --security-opt seccomp=unconfined -v $PWD/strata-src:/opt/strata \
+#     rocm/pytorch:rocm5.7_ubuntu22.04_py3.10_pytorch_2.0.1 bash
+#   then clone/build by hand and edit files on the host.
+
+ARG BASE_IMAGE=rocm/pytorch:rocm5.7_ubuntu22.04_py3.10_pytorch_2.0.1
+FROM ${BASE_IMAGE}
+
+# gfx803 / Polaris env vars (matching robertrosenbusch/gfx803_rocm57_pt23 which
+# runs ComfyUI successfully on RX570/RX580/RX590)
+ENV HSA_OVERRIDE_GFX_VERSION=8.0.3
+ENV ROCM_ARCH=gfx803
+ENV PYTORCH_ROCM_ARCH=gfx803
+ENV ROC_ENABLE_PRE_VEGA=1
+ENV TORCH_BLAS_PREFER_HIPBLASLT=0
+ENV USE_ROCM=1
+ENV USE_NINJA=1
+
+ARG STRATA_REF=v0.2.35
+ARG HIP_ARCH=gfx803
+ARG JOBS=4
+
+SHELL ["/bin/bash", "-c"]
+
+# Fail early and clearly instead of calling apt.
+RUN for t in git cmake make python3 hipconfig; do \
+        command -v "$t" >/dev/null || { echo "ERROR: $t missing in base image"; exit 1; }; \
+    done
+
+RUN git clone https://github.com/Niko1221/Strata.git /opt/strata \
+    && cd /opt/strata && git checkout "${STRATA_REF}"
+
+WORKDIR /opt/strata
+
+# Install Python packages needed by terminal/serve/server.py (the OpenAI- and
+# Anthropic-compatible HTTP server that wraps `strata --serve`):
+#   numpy, jinja2, regex, pyyaml, tqdm, requests, pillow, psutil
+RUN pip3 install --no-cache-dir -r terminal/requirements.txt 2>/dev/null || \
+    pip3 install --no-cache-dir numpy jinja2 regex pyyaml tqdm requests pillow psutil
+
+# Copy our locally-patched Strata source files (gfx803 fixes) over the cloned repo.
+# These fix the HIP __device__ global-variable crash on gfx803 (Polaris):
+#   - kernels.cu: gate g_act_f16 / g_f16_range_* on !__gfx803__
+#   - gemm.cu:    gate g_f16_range_on_g / g_f16_range_*_g / g_f16_nonfinite on !__gfx803__
+COPY patches/ /tmp/strata-patches/
+RUN cp /tmp/strata-patches/kernels.cu engine/src/prefill/kernels.cu \
+    && cp /tmp/strata-patches/gemm.cu engine/src/prefill/gemm.cu \
+    && grep -c '__gfx803__' engine/src/prefill/kernels.cu engine/src/prefill/gemm.cu
+
+# Server config for terminal/serve/server.py (OpenAI/Anthropic-compatible HTTP API).
+# References model files at /models/... which are mounted as a volume at runtime.
+COPY strata-gfx803.json /opt/strata-gfx803.json
+
+# inkling2's GPU plugin runs enable_language(CUDA) + find_package(CUDAToolkit) whenever
+# STRATA_ENABLE_CUDA is on, but STRATA_HIP_GFX906=ON force-sets STRATA_ENABLE_CUDA=ON
+# (engine/CMakeLists.txt:108) and an AMD/HIP-only image has no nvcc. Skip the CUDA
+# toolkit requirement under the gfx906 HIP compat layer: inkling2's CPU core and the
+# strata-inkling executable still build.
+RUN sed -i 's/^if(STRATA_ENABLE_CUDA)$/if(STRATA_ENABLE_CUDA AND NOT STRATA_HIP_GFX906)/' engine/src/inkling2/CMakeLists.txt \
+    && sed -i 's|AND STRATA_ENABLE_CUDA)$|AND STRATA_ENABLE_CUDA AND NOT STRATA_HIP_GFX906)|' engine/src/inkling2/CMakeLists.txt \
+    # kv_fp8.hpp: __forceinline__ is a CUDA-only keyword unknown to HIP/clang.
+    # __attribute__((always_inline)) works under -x hip; __forceinline__ does not.
+    # __attribute__((weak)) avoids duplicate symbols when linked into the strata binary.
+    && sed -i 's/^#define STRATA_KVF8_HD __host__ __device__ __forceinline__$/#define STRATA_KVF8_HD __host__ __device__ __attribute__((always_inline)) __attribute__((weak))/' engine/include/strata/kernels/kv_fp8.hpp \
+    # qsa_select.cu:2880 uses cudaDevAttrIntegrated. strata_hip.h does not map it.
+    # HIP provides hipDeviceAttributeIntegrated.
+    && sed -i '/^#define cudaDevAttrGlobalMemoryBusWidth hipDeviceAttributeMemoryBusWidth/a #define cudaDevAttrIntegrated hipDeviceAttributeIntegrated' engine/include/strata/platform/hip_compat/strata_hip.h \
+    # session.cpp:373 uses cudaMemset2DAsync; strata_hip.h maps cudaMemsetAsync but not the 2D variant.
+    && sed -i '/^#define cudaMemsetAsync hipMemsetAsync$/a #define cudaMemset2DAsync hipMemset2DAsync' engine/include/strata/platform/hip_compat/strata_hip.h \
+    # peer_experts.cpp uses cudaDevP2PAttrNativeAtomicSupported / cudaDeviceGetP2PAttribute / cudaDeviceGetPCIBusId.
+    # None are mapped by strata_hip.h. HIP provides equivalents.
+    && sed -i '/^#define cudaDevAttrIntegrated hipDeviceAttributeIntegrated$/a #define cudaDevP2PAttrNativeAtomicSupported hipDevP2PAttrNativeAtomicSupported' engine/include/strata/platform/hip_compat/strata_hip.h \
+    && sed -i '/^#define cudaDeviceCanAccessPeer hipDeviceCanAccessPeer$/a #define cudaDeviceGetP2PAttribute hipDeviceGetP2PAttribute' engine/include/strata/platform/hip_compat/strata_hip.h \
+    && sed -i '/^#define cudaGetDeviceProperties hipGetDeviceProperties$/a #define cudaDeviceGetPCIBusId hipDeviceGetPCIBusId' engine/include/strata/platform/hip_compat/strata_hip.h \
+    # gdn_chunk.cu:595 uses cudaErrorInvalidValue; strata_hip.h maps cudaErrorNotReady but not InvalidValue.
+    && sed -i '/^#define cudaErrorNotReady hipErrorNotReady$/a #define cudaErrorInvalidValue hipErrorInvalidValue' engine/include/strata/platform/hip_compat/strata_hip.h \
+    # cublas_v2.h: ROCm 5.7 hipblas (v1.1) uses hipblasDatatype_t enum values instead of HIPBLAS_COMPUTE_32F / HIP_R_*.
+    && sed -i 's/#define CUBLAS_COMPUTE_32F HIPBLAS_COMPUTE_32F/#define CUBLAS_COMPUTE_32F HIPBLAS_R_32F/' engine/include/strata/platform/hip_compat/cublas_v2.h \
+    && sed -i 's/#define CUDA_R_32F HIP_R_32F/#define CUDA_R_32F HIPBLAS_R_32F/' engine/include/strata/platform/hip_compat/cublas_v2.h \
+    && sed -i 's/#define CUDA_R_16F HIP_R_16F/#define CUDA_R_16F HIPBLAS_R_16F/' engine/include/strata/platform/hip_compat/cublas_v2.h \
+    && sed -i 's/#define CUDA_R_16BF HIP_R_16BF/#define CUDA_R_16BF HIPBLAS_R_16B/' engine/include/strata/platform/hip_compat/cublas_v2.h \
+    # STRATA_HIP_ARCHS consumed by device.cu (compiled_for()).
+    && sed -i '/^#define STRATA_HIP_GFX906 1$/a #define STRATA_HIP_ARCHS "gfx803"' engine/include/strata/platform/hip_compat/strata_hip.h \
+    # gfx803 has no WMMA matrix cores: stub out WMMA GEMM entry points.
+    && printf '\n// gfx906 compat (gfx803): no WMMA matrix cores -- stub out WMMA GEMM entry points\n// declared in wmma_gemm.h so prefill.cpp / gemm.cu link; fall back to rocBLAS at runtime.\n#if defined(STRATA_USE_HIP)\ninline bool strata_wmma_gemm_f16(const uint16_t*, const uint16_t*, float*, int64_t, int64_t, int64_t, int64_t, float, void*) { return false; }\ninline bool strata_wmma_gemm_bf16(const uint16_t*, const uint16_t*, float*, int64_t, int64_t, int64_t, int64_t, float, void*) { return false; }\ninline bool strata_pf_gemm_f16(const uint16_t*, const uint16_t*, float*, int64_t, int64_t, int64_t, int64_t, float, void*) { return false; }\ninline bool strata_pf_gemm_f16_ld(const uint16_t*, int64_t, const uint16_t*, int64_t, float*, int64_t, int64_t, int64_t, int64_t, float, void*) { return false; }\ninline bool strata_pf_hcdown_bf16(const uint16_t*, int64_t, const uint16_t*, const uint16_t*, int64_t, int64_t, float*, float*, int64_t, int64_t, void*) { return false; }\ninline bool strata_pf_padded_gemm_available() { return false; }\n// hipBLASLt not available on gfx803: stub so the gemm.cu call compiles.\n#if !defined(STRATA_HIPBLASLT_AVAILABLE)\ninline bool try_hipblaslt_bf16_out(void*, const uint16_t*, const uint16_t*, uint16_t*, int64_t, int64_t, int64_t, void*) { return false; }\n#endif\n#endif\n' >> engine/include/strata/platform/hip_compat/strata_hip.h
+
+# gemm.cu / kernels.cu: gfx803-specific prefill fixes. STRATA_HIP_GFX906 must be
+# defined before the gemm_r9700.inc / wmma_gemm.h guards.
+RUN sed -i '2i #define STRATA_HIP_GFX906 1   // ensure defined before strata_hip.h/wmma_gemm.h guards' engine/src/prefill/gemm.cu \
+    # gemm_r9700.inc is an RDNA 4 (gfx1201, wave32) kernel; skip it on gfx906/gfx803 compat builds
+    && sed -i 's/^#include "gemm_r9700.inc"$/#if !defined(STRATA_HIP_GFX906)\n#include "gemm_r9700.inc"\n#endif/' engine/src/prefill/gemm.cu \
+    # r9700_gemm::try_launch calls sit inside #if defined(__HIPCC__) blocks; gate on !STRATA_HIP_GFX906 too.
+    && sed -i '/^#if defined(__HIPCC__)$/{N;N;/try_launch</s/#if defined(__HIPCC__)\n/#if defined(__HIPCC__) \&\& !defined(STRATA_HIP_GFX906)\n/}' engine/src/prefill/gemm.cu \
+    # try_hipblaslt_bf16_out is only declared when STRATA_HIPBLASLT_AVAILABLE; gate its call
+    && sed -i '/^    if (try_hipblaslt_bf16_out(hipblaslt_state_)/i #if defined(STRATA_HIPBLASLT_AVAILABLE)' engine/src/prefill/gemm.cu \
+    && sed -i '/^    if (try_hipblaslt_bf16_out(hipblaslt_state_)/{n;s/^/    #endif\n/}' engine/src/prefill/gemm.cu \
+    # kernels.cu: gfx803 also lacks v_fma_mixlo_f16 (same as gfx900) -- use the FP32-rounded-to-FP16 path
+    && sed -i 's/#if defined(__gfx900__)/#if defined(__gfx900__) \|\| defined(__gfx803__)/' engine/src/prefill/kernels.cu \
+    # device.cu: gate the waveSize check on STRATA_HIP_GFX906. gfx803 is wave64
+    # (warpSize=64). Skip the warpSize != 32 refusal so wave64 cards pass startup.
+    && printf '%s\n' \
+        "p = 'engine/src/core/device.cu'" \
+        "s = open(p).read()" \
+        "old = '''    if (p.warpSize != 32) {" \
+        "        return card + \\\" runs wave\\\" + std::to_string(p.warpSize) + \\\"; Strata's HIP kernels need wave32\\\";" \
+        "    }'''" \
+        "new = '''#if !defined(STRATA_HIP_GFX906)" \
+        "    if (p.warpSize != 32) {" \
+        "        return card + \\\" runs wave\\\" + std::to_string(p.warpSize) + \\\"; Strata's HIP kernels need wave32\\\";" \
+        "    }" \
+        "#endif'''" \
+        "assert old in s, 'device.cu warpSize check pattern not found'" \
+        "s = s.replace(old, new)" \
+        "open(p, 'w').write(s)" \
+        "print('device.cu: waveSize check gated on STRATA_HIP_GFX906')" \
+        > /tmp/patch_device.py \
+    && python3 /tmp/patch_device.py
+
+# ---- Optional source patches (apply only if the build fails the way described) ----
+# Paths are relative to the CMake source directory (see the build step below);
+# if that is "engine", prefix them with engine/.
+#
+# 1) Build stops on dflash2.cpp: cudaDeviceGetStreamPriorityRange /
+#    cudaStreamCreateWithPriority are not mapped by the HIP compat layer.
+#    (xxDoman had to add this for the gfx906 image; it may already be fixed upstream.)
+# RUN printf '%s\n' \
+#       '#ifndef cudaDeviceGetStreamPriorityRange' \
+#       '#define cudaDeviceGetStreamPriorityRange hipDeviceGetStreamPriorityRange' \
+#       '#endif' \
+#       '#ifndef cudaStreamCreateWithPriority' \
+#       '#define cudaStreamCreateWithPriority hipStreamCreateWithPriority' \
+#       '#endif' >> platform/hip_compat/strata_hip.h
+#
+# 2) Compile errors or illegal-instruction faults around __dp4a: gfx803 has no
+#    v_dot4_i32_i8. Make sure the __dp4a in platform/hip_compat/strata_hip.h
+#    takes the portable 4-iteration loop for gfx803 (the gfx906 path uses the
+#    hardware dot4). Edit by hand once you see the actual code.
+# -----------------------------------------------------------------------------------
+
+# The repo root has no CMakeLists.txt in the current checkout, so find the
+# directory that does. Expected: "engine".
+# STRATA_HIP_GFX906 is the wave64 HIP path (gfx803 is also wave64); the name is
+# misleading for this port. STRATA_PORTABLE=ON needs a CPU with AVX2.
+# STRATA_GEOMETRY=q4_lite: Qwen4-35B-A3B's shape (n_embd=2048, n_ff=512, 40 layers,
+# 256 experts top-8). Needed because the default flash_next geometry (n_ff=640) does
+# not divide by 256, which i-quant expert block sizes require ("expert geometry is not
+# whole blocks"). STRATA_NATIVE_EXPERTS=ON enables native (IQ) expert CPU kernels.
+# Strata fetches its pinned llama.cpp during configure, so this needs network.
+RUN set -e; \
+    if [ -f CMakeLists.txt ]; then SRC=.; \
+    elif [ -f engine/CMakeLists.txt ]; then SRC=engine; \
+    else \
+        FOUND="$(find . -maxdepth 3 -name CMakeLists.txt -not -path './build*' | sort | head -n1)"; \
+        [ -n "$FOUND" ] || { echo "ERROR: no CMakeLists.txt found. Top level:"; ls -la; exit 1; }; \
+        SRC="$(dirname "$FOUND")"; \
+    fi; \
+    echo "=== CMake source dir: $SRC ==="; ls "$SRC"; \
+    export HIPCXX="$(hipconfig -l)/clang"; export HIP_PATH="$(hipconfig -R)"; \
+    cmake -S "$SRC" -B build-hip \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_PREFIX_PATH=/opt/rocm \
+        -DSTRATA_HIP_GFX906=ON \
+        -DCMAKE_HIP_ARCHITECTURES=${HIP_ARCH} \
+        -DSTRATA_PORTABLE=ON \
+        -DSTRATA_GEOMETRY=q4_lite \
+        -DSTRATA_NATIVE_EXPERTS=ON \
+        -DSTRATA_Q6K_EXPERTS=ON \
+        -DSTRATA_MMQ_KQUANTS=ON \
+        -DGGML_CCACHE=OFF \
+        -DCMAKE_CXX_FLAGS='-DSTRATA_USE_HIP=1 -D__gfx803__=1' \
+        -DCMAKE_HIP_FLAGS='-DSTRATA_USE_HIP=1 -D__gfx803__=1'; \
+    cmake --build build-hip --target strata -j${JOBS} --verbose
+# If CMake asks for CUDA, add:  -DSTRATA_ENABLE_CUDA=OFF
+
+# Locate the built binary wherever the project puts it, and expose it as /usr/local/bin/strata.
+RUN BIN="$(find build-hip -maxdepth 3 -type f -name strata | head -n1)"; \
+    [ -n "$BIN" ] || { echo "ERROR: strata binary not found under build-hip"; exit 1; }; \
+    echo "=== binary: $BIN ==="; \
+    ln -sf "/opt/strata/$BIN" /usr/local/bin/strata; \
+    (strata --help >/dev/null 2>&1 || echo "note: strata --help returned non-zero")
+
+ENV STRATA_EXE=/usr/local/bin/strata
+ENV LD_LIBRARY_PATH=/opt/rocm/lib
+
+CMD ["/bin/bash"]
+
+# Next steps once it builds:
+#   - Run on the card with a SMALL Strata-supported model first.
+#   - The model pack, tokenizer and server JSON steps come from Strata's docs
+#     (docs/AMD_HIP.md: set "exe" in the server JSON to the strata binary).
+#   - Running (not building) Strata wants 32-64 GB RAM for its expert arena.
