@@ -242,6 +242,13 @@ This port was written with coding assistance from **OpenCode** and **Nemotron3.5
 - **Strata issue #8332** — [Niko1221/Strata#8332](https://github.com/Niko1221/Strata/issues/8332): an open issue in the Strata repo covering related work in a different approach. Noted here for awareness; no connection or fix is implied.
 - **vramcalculator/strata-gfx803** — [vramcalculator/strata-gfx803](https://github.com/vramcalculator/strata-gfx803): a parallel effort running Strata on gfx803. Not borrowed from; noted here as related work in a different approach.
 
+### Model credits
+
+- **Qwen** — base Qwen language model used by the Qwen4-35B-A3B family.
+- **ISTA-DASLab** — GSQ-RCO quantization of Qwen4-35B-A3B.
+- **Unsloth** — second shard (PLE table) of the Qwen4-35B-A3B-GSQ-RCO model family.
+- **lethalbeats** — Strata-compatible repack (`Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-GGUF`) used in testing.
+
 ## License
 
 Strata engine: MIT (see Niko1221/Strata). Model files: per their respective licenses — check the model card before use. This port: MIT.
