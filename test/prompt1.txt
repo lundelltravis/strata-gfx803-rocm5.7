@@ -1,1 +1,0 @@
-Write a Python function to solve the N-Queens problem using backtracking, then trace the algorithm step-by-step for N=4 and explain why it backtracks at each dead end. Do not skip any steps.

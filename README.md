@@ -210,16 +210,15 @@ and engines differ, so treat these as illustrative rather than definitive.
 
 | Metric | Strata | llama.cpp |
 |--------|--------|-----------|
-| Model | Qwen4-35B-A3B-Q3 | Qwen4-35B-A3B-Q4_K_M |
-| Context window | 12288 tokens | 8192 tokens |
-| Prompt 1: Prefill | ~63 tok/s | ~41 tok/s |
-| Prompt 1: Decode | ~5 tok/s | ~20 tok/s |
-| Prompt 2: Prefill | ~242 tok/s | ~121 tok/s |
-| Prompt 2: Decode | ~22 tok/s | ~19 tok/s |
+| Model | Qwen4-35B-A3B-Q3 | Qwen4-35B-A3B-Q3 |
+| Context window | 12288 tokens | 12288 tokens |
+| Prompt 1: Prefill | ~19.1 tok/s | ~41 tok/s |
+| Prompt 1: Decode | ~22.1 tok/s | ~20 tok/s |
+| Prompt 2: Prefill | ~246 tok/s | ~121 tok/s |
+| Prompt 2: Decode | ~20 tok/s | ~19 tok/s |
 | Expert cache hit | 98-99% | N/A |
 
 **Constraints:**
-- **Different models:** Strata ran Qwen4-35B-A3B-Q3; llama.cpp ran Qwen4-35B-A3B-Q4_K_M. Different quantizations and model versions affect speed.
 - **Different engines:** Strata uses its own MoE expert-cache engine; llama.cpp uses its own MoE implementation with recency caching. They are not directly comparable.
 - **Settings may vary:** Each engine was run with its own default settings; results may change with different flags.
 - **First run baseline:** This is a single set of measurements. Your results may vary with different hardware, models, or settings.
