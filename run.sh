@@ -56,6 +56,8 @@ COMPOSE_FILE="$(cd "$(dirname "$0")" && pwd)/docker-compose.yml"
 export LAYER_SPLIT="${LAYER_SPLIT:-20}"
 export MAX_CONTEXT="${MAX_CONTEXT:-4096}"
 export STRATA_PORT="${STRATA_PORT:-8080}"
+export STRATA_GPU_MODE="${STRATA_GPU_MODE:-multi}"
+export STRATA_GPU="${STRATA_GPU:-0,1}"
 
 # ---------- parse args ----------
 while [[ $# -gt 0 ]]; do
@@ -115,7 +117,8 @@ if [[ $SERVE -eq 1 ]]; then
   echo "Trunk GGUF:    $TRUNK_GGUF"
   echo "PLE table:     $PLE_GGUF"
   echo "Expert profile: $EXPERT_PROFILE"
-  echo "GPUs:          0,1"
+  echo "GPU mode:      $STRATA_GPU_MODE"
+  echo "GPUs:          $STRATA_GPU"
   echo "Layer split:   $LAYER_SPLIT"
   echo ""
 
@@ -147,7 +150,7 @@ else
       --ple-gguf /models/qwen4-35b-iq3xxs-strata/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00002-of-00002.gguf \
       --expert-cache auto \
       --expert-profile /models/qwen4-35b-iq3xxs-strata/expert-profile.bin \
-      --gpu 0,1 \
+      --gpu "$STRATA_GPU" \
       --layer-split "$LAYER_SPLIT" \
       --prefill 4096 \
       --spec 2 \

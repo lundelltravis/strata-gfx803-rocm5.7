@@ -8,7 +8,7 @@
     "--ple-gguf", "/models/qwen4-35b-iq3xxs-strata/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00002-of-00002.gguf",
     "--expert-cache", "auto",
     "--expert-profile", "/models/qwen4-35b-iq3xxs-strata/expert-profile.bin",
-    "--gpu", "0,1",
+    "--gpu", "%%GPU%%",
     "--layer-split", "%%LAYER_SPLIT%%",
     "--prefill", "4096",
     "--spec", "2",

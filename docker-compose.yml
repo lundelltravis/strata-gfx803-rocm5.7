@@ -60,6 +60,9 @@ services:
       - |
         sed -e "s/%%MAX_CONTEXT%%/${MAX_CONTEXT:-4096}/g" \
             -e "s/%%LAYER_SPLIT%%/${LAYER_SPLIT:-20}/g" \
+            # $$ escapes Docker Compose substitution so bash inside the
+            # container expands ${STRATA_GPU} at runtime from env_file (.env)
+            -e "s/%%GPU%%/$${STRATA_GPU:-0,1}/g" \
             /opt/strata-gfx803.json > /tmp/strata-config.json
         python /opt/strata/terminal/serve/server.py --engine strata --config /tmp/strata-config.json --port ${STRATA_PORT}
 
