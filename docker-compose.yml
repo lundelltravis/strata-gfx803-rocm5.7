@@ -55,29 +55,29 @@ services:
     # Override at runtime:
     #   docker compose run strata-rocm57 --help
     #
-    # STRATA_GPU, STRATA_KV_TYPE and STRATA_RESIDENT_EXPERTS (from .env) are
-    # resolved by Compose at compose time and substituted into the generated
-    # config. %%GPU%%/%%KV%% placeholders work once the image is rebuilt; the
-    # direct replacements handle the hardcoded values in the baked-in JSON so
-    # changes take effect immediately without rebuilding.
-    # %%RESIDENT_EXPERTS_APPEND%% is ", "--resident-experts"," when
-    # STRATA_RESIDENT_EXPERTS=1, otherwise just "," (keeps JSON valid either way).
+    # STRATA_GPU and STRATA_KV_TYPE (from .env) are resolved by Compose at
+    # compose time and substituted into the generated config.
+    # STRATA_RESIDENT_EXPERTS (from .env, available in container via env_file)
+    # is handled inside the container bash script to avoid YAML/shell quoting
+    # issues with the --resident-experts flag's double quotes.
     command:
       - bash
       - -c
       - |
-        RESIDENT_EXPERTS_APPEND=","
-        if [ "${STRATA_RESIDENT_EXPERTS:-0}" = "1" ]; then
-          RESIDENT_EXPERTS_APPEND=', "--resident-experts",'
-        fi
         sed -e "s/%%MAX_CONTEXT%%/${MAX_CONTEXT:-4096}/g" \
             -e "s/%%LAYER_SPLIT%%/${LAYER_SPLIT:-20}/g" \
             -e "s/%%GPU%%/${STRATA_GPU:-0,1}/g" \
             -e "s/%%KV%%/${STRATA_KV_TYPE:-fp16}/g" \
-            -e "s/%%RESIDENT_EXPERTS_APPEND%%/${RESIDENT_EXPERTS_APPEND}/g" \
             -e "s/\"--gpu\", \"[0-9,]*\"/\"--gpu\", \"${STRATA_GPU:-0,1}\"/g" \
             -e "s/\"--kv\", \"fp16\"/\"--kv\", \"${STRATA_KV_TYPE:-fp16}\"/g" \
             /opt/strata-gfx803.json > /tmp/strata-config.json
+        # %%RESIDENT_EXPERTS_FLAG%% is "--resident-experts", when enabled,
+        # otherwise the whole line is deleted (keeps JSON valid either way).
+        if [ "${STRATA_RESIDENT_EXPERTS:-0}" = "1" ]; then
+          sed -i 's/%%RESIDENT_EXPERTS_FLAG%%/"--resident-experts",/' /tmp/strata-config.json
+        else
+          sed -i '/%%RESIDENT_EXPERTS_FLAG%%/d' /tmp/strata-config.json
+        fi
         python /opt/strata/terminal/serve/server.py --engine strata --config /tmp/strata-config.json --port ${STRATA_PORT}
 
 networks:
