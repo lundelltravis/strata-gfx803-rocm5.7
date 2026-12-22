@@ -76,6 +76,10 @@ The `.env` file controls:
 | `RENDER_GROUP` | Host render group GID | 992 |
 | `VIDEO_GROUP` | Host video group GID | 44 |
 | `STRATA_ARENA_HOSTMALLOC` | Use host malloc for expert arena (may improve speed on 16 GB RAM) | 1 |
+| `STRATA_GPU_MODE` | `multi` (both GPUs) or `single` (one GPU) | `multi` |
+| `STRATA_GPU` | Comma-separated GPU ids (e.g. `0,1`, `0`, `1`) | `0,1` |
+| `STRATA_KV_TYPE` | KV cache quantization: `fp16` or `int8` | `fp16` |
+| `STRATA_RESIDENT_EXPERTS` | `1` to keep all experts resident in RAM (needs ~17 GB RAM) | `0` |
 
 The remaining variables (`HSA_OVERRIDE_GFX_VERSION`, `ROCM_ARCH`, etc.) are
 Strata/ROCm settings you typically don't need to change.
@@ -147,12 +151,20 @@ python3 strata-src/terminal/tools/make_profile.py --no-base --n-layer 40 --n-exp
 ./run.sh --tokens "1,2,3,4,5"
 ```
 
-**HTTP server with multi-GPU layer split (OpenAI-compatible API):**
+**HTTP server with GPU selection (OpenAI-compatible API):**
 
 ```bash
-./run.sh --serve              # port 8080, layer split at layer 20 across both GPUs
-./run.sh --serve --layer-split 20  # explicit split point
+# Multi-GPU: both cards with layer split (default .env: STRATA_GPU=0,1)
+./run.sh --serve
+
+# Single-GPU: pick one card (set STRATA_GPU_MODE=single, STRATA_GPU=0 or 1 in .env)
+./run.sh --serve  # uses STRATA_GPU from .env
 ```
+
+Set `STRATA_GPU_MODE=single` and `STRATA_GPU=1` in `.env` to run on only GPU 1.
+Recommended for 16 GB systems: `STRATA_KV_TYPE=int8` (uses less VRAM, better
+prompt throughput) and `STRATA_RESIDENT_EXPERTS=0` (resident experts exhaust
+16 GB RAM and slow things down).
 
 The server exposes an OpenAI-/Anthropic-compatible HTTP API on `http://localhost:8080`:
 
@@ -234,6 +246,12 @@ you run models whose combined expert cache would not fit on a single GPU's VRAM.
 `--layer-split N` takes the first layer of GPU 1 (e.g. `--layer-split 20` for
 40 layers means GPU 0 runs layers 0–19, GPU 1 runs layers 20–39). It is NOT a
 count of layers per card — do not use `--layer-split 0,1`.
+
+> **Status on gfx803 port:** dual-GPU loads successfully but stalls on the first
+> decode request (upstream port issue). Single-GPU mode
+> (`STRATA_GPU_MODE=single`, `STRATA_GPU=1`) is the reliably working configuration
+> for server mode. Use `STRATA_KV_TYPE=int8` to halve KV cache VRAM usage on a
+> single card.
 
 ## Files in this project
 
