@@ -58,8 +58,10 @@ services:
     # STRATA_GPU and STRATA_KV_TYPE (from .env) are resolved by Compose at
     # compose time and substituted into the generated config.
     # STRATA_RESIDENT_EXPERTS (from .env, available in container via env_file)
-    # is handled inside the container bash script to avoid YAML/shell quoting
-    # issues with the --resident-experts flag's double quotes.
+    # is handled inside the container: after sed builds the config, the
+    # --resident-experts flag is inserted after the --kv line when enabled.
+    # The baked-in image JSON has no resident-experts flag (disabled by default),
+    # so no placeholder is needed there.
     command:
       - bash
       - -c
@@ -71,12 +73,9 @@ services:
             -e "s/\"--gpu\", \"[0-9,]*\"/\"--gpu\", \"${STRATA_GPU:-0,1}\"/g" \
             -e "s/\"--kv\", \"fp16\"/\"--kv\", \"${STRATA_KV_TYPE:-fp16}\"/g" \
             /opt/strata-gfx803.json > /tmp/strata-config.json
-        # %%RESIDENT_EXPERTS_FLAG%% is "--resident-experts", when enabled,
-        # otherwise the whole line is deleted (keeps JSON valid either way).
+        # Insert --resident-experts after --kv when enabled (JSON stays valid).
         if [ "${STRATA_RESIDENT_EXPERTS:-0}" = "1" ]; then
-          sed -i 's/%%RESIDENT_EXPERTS_FLAG%%/"--resident-experts",/' /tmp/strata-config.json
-        else
-          sed -i '/%%RESIDENT_EXPERTS_FLAG%%/d' /tmp/strata-config.json
+          sed -i '/"--kv"/a\    "--resident-experts",' /tmp/strata-config.json
         fi
         python /opt/strata/terminal/serve/server.py --engine strata --config /tmp/strata-config.json --port ${STRATA_PORT}
 
