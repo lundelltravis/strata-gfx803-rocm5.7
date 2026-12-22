@@ -54,15 +54,20 @@ services:
     # MAX_CONTEXT from .env is substituted into the config at startup via sed.
     # Override at runtime:
     #   docker compose run strata-rocm57 --help
+    #
+    # STRATA_GPU (from .env) is resolved by Compose at compose time and
+    # substituted into the generated config. The first sed form covers the
+    # %%GPU%% placeholder (once the image is rebuilt); the second replaces a
+    # hardcoded "--gpu" value in the baked-in JSON, so single-GPU selection
+    # works immediately without rebuilding.
     command:
       - bash
       - -c
       - |
         sed -e "s/%%MAX_CONTEXT%%/${MAX_CONTEXT:-4096}/g" \
             -e "s/%%LAYER_SPLIT%%/${LAYER_SPLIT:-20}/g" \
-            # $$ escapes Docker Compose substitution so bash inside the
-            # container expands ${STRATA_GPU} at runtime from env_file (.env)
-            -e "s/%%GPU%%/$${STRATA_GPU:-0,1}/g" \
+            -e "s/%%GPU%%/${STRATA_GPU:-0,1}/g" \
+            -e "s/\"--gpu\", \"[0-9,]*\"/\"--gpu\", \"${STRATA_GPU:-0,1}\"/g" \
             /opt/strata-gfx803.json > /tmp/strata-config.json
         python /opt/strata/terminal/serve/server.py --engine strata --config /tmp/strata-config.json --port ${STRATA_PORT}
 
