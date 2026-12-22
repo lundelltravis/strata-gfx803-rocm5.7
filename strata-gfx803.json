@@ -13,7 +13,7 @@
     "--prefill", "4096",
     "--spec", "2",
     "--max-context", "%%MAX_CONTEXT%%",
-    "--kv", "fp16",
+    "--kv", "%%KV%%"%%RESIDENT_EXPERTS_APPEND%%
     "--batch", "4"
   ],
   "cwd": "/opt/strata",
