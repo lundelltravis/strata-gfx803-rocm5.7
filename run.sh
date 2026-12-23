@@ -41,13 +41,23 @@ if [[ -f "${SCRIPT_DIR}/.env" ]]; then
   set +a
 fi
 
-# MODEL_DIR is the parent of qwen4-35b-iq3xxs-strata/.
+# MODEL_DIR is the parent of the model pack folder (e.g. qwen4-35b-iq3xxs-strata/).
 # The container mounts ${MODEL_DIR}:/models:ro, so inside the container
-# model files live at /models/qwen4-35b-iq3xxs-strata/.
+# model files live at /models/$STRATA_MODEL_SUBDIR/.
 MODEL_DIR="${MODEL_DIR:-<YOUR_MODEL_DIR>}"
-MODEL_SUBDIR="$MODEL_DIR/qwen4-35b-iq3xxs-strata"
+
+# --- Model selection (runtime toggle - change to swap models without rebuilding) ---
+# STRATA_MODEL_SUBDIR: subdirectory under MODEL_DIR containing pack/, trunk40.gguf,
+#   PLE table and expert-profile.bin.
+STRATA_MODEL_SUBDIR="${STRATA_MODEL_SUBDIR:-qwen4-35b-a3b-q4km-strata}"
+# STRATA_MODEL_NAME: model name reported by the server (e.g. in /v1/models).
+STRATA_MODEL_NAME="${STRATA_MODEL_NAME:-qwen4-35b-a3b-q4km-strata}"
+# STRATA_PLE_GGUF: PLE table GGUF filename inside the model subdirectory.
+STRATA_PLE_GGUF="${STRATA_PLE_GGUF:-Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf}"
+
+MODEL_SUBDIR="$MODEL_DIR/$STRATA_MODEL_SUBDIR"
 PACK_DIR="$MODEL_SUBDIR/pack"
-PLE_GGUF="$MODEL_SUBDIR/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00002-of-00002.gguf"
+PLE_GGUF="$MODEL_SUBDIR/$STRATA_PLE_GGUF"
 TRUNK_GGUF="$MODEL_SUBDIR/trunk40.gguf"
 EXPERT_PROFILE="$MODEL_SUBDIR/expert-profile.bin"
 COMPOSE_FILE="$(cd "$(dirname "$0")" && pwd)/docker-compose.yml"
@@ -58,6 +68,9 @@ export MAX_CONTEXT="${MAX_CONTEXT:-4096}"
 export STRATA_PORT="${STRATA_PORT:-8080}"
 export STRATA_GPU_MODE="${STRATA_GPU_MODE:-multi}"
 export STRATA_GPU="${STRATA_GPU:-0,1}"
+export STRATA_MODEL_SUBDIR
+export STRATA_MODEL_NAME
+export STRATA_PLE_GGUF
 
 # ---------- parse args ----------
 while [[ $# -gt 0 ]]; do
@@ -77,9 +90,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ -n "$TOKENS_FILE" ]]; then
+if [[ -n "${TOKENS_FILE:-}" ]]; then
   TOKENS="$(tr -d '\n' < "$TOKENS_FILE" | tr -s ' ' ',' | sed 's/^,//;s/,$//')"
-elif [[ -n "$PROMPT" ]]; then
+elif [[ -n "${PROMPT:-}" ]]; then
   echo "ERROR: text prompts are not supported; use --tokens with raw token IDs" >&2
   echo "Example: $0 --tokens \"1,2,3,4,5\"" >&2
   exit 1
@@ -126,7 +139,7 @@ if [[ $SERVE -eq 1 ]]; then
   cd "$MODEL_DIR"
   docker compose -f "$COMPOSE_FILE" run --rm --service-ports strata-rocm57
 else
-  if [[ -z "$TOKENS" ]]; then
+  if [[ -z "${TOKENS:-}" ]]; then
     echo "Usage: $0 --tokens \"1,2,3\" | --tokens-file path.txt" >&2
     echo "       $0 --serve [--layer-split 20]" >&2
     exit 1
@@ -144,12 +157,12 @@ else
   cd "$MODEL_DIR"
   docker compose -f "$COMPOSE_FILE" run --rm strata-rocm57 \
     /usr/local/bin/strata \
-      --pack /models/qwen4-35b-iq3xxs-strata/pack \
-      --native /models/qwen4-35b-iq3xxs-strata/trunk40.gguf \
-      --native-dense-gguf /models/qwen4-35b-iq3xxs-strata/trunk40.gguf \
-      --ple-gguf /models/qwen4-35b-iq3xxs-strata/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00002-of-00002.gguf \
+      --pack /models/$STRATA_MODEL_SUBDIR/pack \
+      --native /models/$STRATA_MODEL_SUBDIR/trunk40.gguf \
+      --native-dense-gguf /models/$STRATA_MODEL_SUBDIR/trunk40.gguf \
+      --ple-gguf /models/$STRATA_MODEL_SUBDIR/$STRATA_PLE_GGUF \
       --expert-cache auto \
-      --expert-profile /models/qwen4-35b-iq3xxs-strata/expert-profile.bin \
+      --expert-profile /models/$STRATA_MODEL_SUBDIR/expert-profile.bin \
       --gpu "$STRATA_GPU" \
       --layer-split "$LAYER_SPLIT" \
       --prefill 4096 \

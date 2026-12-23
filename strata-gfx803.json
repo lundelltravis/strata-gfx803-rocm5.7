@@ -2,12 +2,12 @@
   "exe": "/usr/local/bin/strata",
   "args": [
     "--serve",
-    "--pack", "/models/qwen4-35b-iq3xxs-strata/pack",
-    "--native", "/models/qwen4-35b-iq3xxs-strata/trunk40.gguf",
-    "--native-dense-gguf", "/models/qwen4-35b-iq3xxs-strata/trunk40.gguf",
-    "--ple-gguf", "/models/qwen4-35b-iq3xxs-strata/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-Strata-00002-of-00002.gguf",
+    "--pack", "/models/%%MODEL_SUBDIR%%/pack",
+    "--native", "/models/%%MODEL_SUBDIR%%/trunk40.gguf",
+    "--native-dense-gguf", "/models/%%MODEL_SUBDIR%%/trunk40.gguf",
+    "--ple-gguf", "/models/%%MODEL_SUBDIR%%/%%PLE_GGUF%%",
     "--expert-cache", "auto",
-    "--expert-profile", "/models/qwen4-35b-iq3xxs-strata/expert-profile.bin",
+    "--expert-profile", "/models/%%MODEL_SUBDIR%%/expert-profile.bin",
     "--gpu", "%%GPU%%",
     "--layer-split", "%%LAYER_SPLIT%%",
     "--prefill", "4096",
@@ -17,8 +17,8 @@
     "--batch", "4"
   ],
   "cwd": "/opt/strata",
-  "tokenizer": "/models/qwen4-35b-iq3xxs-strata/pack/tokenizer",
-  "model_name": "qwen4-35b-iq3xxs-strata",
+  "tokenizer": "/models/%%MODEL_SUBDIR%%/pack/tokenizer",
+  "model_name": "%%MODEL_NAME%%",
   "log": "/tmp/strata-gfx803.log",
   "host": "0.0.0.0",
   "port": 8080
