@@ -48,9 +48,13 @@ services:
     networks:
       - backend-net
     # Default: start the Python HTTP server wrapping `strata --serve`.
-    # The config at /opt/strata-gfx803.json (COPY'd into the image) references
-    # model files at /models/... (mounted volume) and sets --layer-split 20
-    # (GPU 0: layers 0-19, GPU 1: layers 20-39).
+    # The config at /opt/strata-gfx803.json (COPY'd into the image) is a
+    # template: model paths are %%MODEL_SUBDIR%%, %%PLE_GGUF%% and
+    # %%MODEL_NAME%% placeholders, substituted below at container startup.
+    # So you can swap models without rebuilding the image -- just change
+    # STRATA_MODEL_SUBDIR / STRATA_MODEL_NAME / STRATA_PLE_GGUF in .env.
+    # The config references model files at /models/... (mounted volume) and
+    # sets --layer-split 20 (GPU 0: layers 0-19, GPU 1: layers 20-39).
     # MAX_CONTEXT from .env is substituted into the config at startup via sed.
     # Override at runtime:
     #   docker compose run strata-rocm57 --help
@@ -70,6 +74,9 @@ services:
             -e "s/%%LAYER_SPLIT%%/${LAYER_SPLIT:-20}/g" \
             -e "s/%%GPU%%/${STRATA_GPU:-0,1}/g" \
             -e "s/%%KV%%/${STRATA_KV_TYPE:-fp16}/g" \
+            -e "s/%%MODEL_SUBDIR%%/${STRATA_MODEL_SUBDIR:-qwen4-35b-a3b-q4km-strata}/g" \
+            -e "s/%%MODEL_NAME%%/${STRATA_MODEL_NAME:-qwen4-35b-a3b-q4km-strata}/g" \
+            -e "s/%%PLE_GGUF%%/${STRATA_PLE_GGUF:-Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf}/g" \
             -e "s/\"--gpu\", \"[0-9,]*\"/\"--gpu\", \"${STRATA_GPU:-0,1}\"/g" \
             -e "s/\"--kv\", \"fp16\"/\"--kv\", \"${STRATA_KV_TYPE:-fp16}\"/g" \
             /opt/strata-gfx803.json > /tmp/strata-config.json

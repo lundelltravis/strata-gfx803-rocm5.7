@@ -35,7 +35,15 @@ cp .env.example .env
 
 **Important:** `MODEL_DIR` should be the **parent directory** of your model pack folder — not the model folder itself.
 
-The container mounts `${MODEL_DIR}:/models:ro`, so inside the container your model files live at `/models/qwen4-35b-iq3xxs-strata/`. The server config (`strata-gfx803.json`) references paths like `/models/qwen4-35b-iq3xxs-strata/pack`, so `MODEL_DIR` must be one level up.
+The container mounts `${MODEL_DIR}:/models:ro`, so inside the container your
+model files live at `/models/$STRATA_MODEL_SUBDIR/` (the subdirectory is set by
+`STRATA_MODEL_SUBDIR` in `.env`, default `qwen4-35b-a3b-q4km-strata`). The
+server config template (`strata-gfx803.json`) references paths like
+`/models/$STRATA_MODEL_SUBDIR/pack`, so `MODEL_DIR` must be one level up.
+
+To swap models without rebuilding the image, change `STRATA_MODEL_SUBDIR`,
+`STRATA_MODEL_NAME` and `STRATA_PLE_GGUF` in `.env` (or export them before
+running) and restart the container.
 
 Example directory layout on your host:
 
@@ -139,9 +147,9 @@ python3 strata-src/terminal/tools/make_profile.py --no-base --n-layer 40 --n-exp
 ```
 
 > **Important:** Your `.env` `MODEL_DIR` should point to `models/` (the parent of
-> `qwen4-35b-iq3xxs-strata/`), not the model directory itself. The container
-> mounts `${MODEL_DIR}:/models`, so inside the container your files are at
-> `/models/qwen4-35b-iq3xxs-strata/`.
+> your model pack folder), not the model directory itself. The container mounts
+> `${MODEL_DIR}:/models`, so inside the container your files are at
+> `/models/$STRATA_MODEL_SUBDIR/` (set by `STRATA_MODEL_SUBDIR` in `.env`).
 
 ### 4. Run
 
@@ -247,12 +255,6 @@ you run models whose combined expert cache would not fit on a single GPU's VRAM.
 40 layers means GPU 0 runs layers 0–19, GPU 1 runs layers 20–39). It is NOT a
 count of layers per card — do not use `--layer-split 0,1`.
 
-> **Status on gfx803 port:** dual-GPU loads successfully but stalls on the first
-> decode request (upstream port issue). Single-GPU mode
-> (`STRATA_GPU_MODE=single`, `STRATA_GPU=1`) is the reliably working configuration
-> for server mode. Use `STRATA_KV_TYPE=int8` to halve KV cache VRAM usage on a
-> single card.
-
 ## Files in this project
 
 | File | Purpose |
@@ -260,8 +262,8 @@ count of layers per card — do not use `--layer-split 0,1`.
 | `.env.example` | Template for `.env` — copy to `.env` and set `MODEL_DIR` |
 | `Dockerfile_rocm57_strata` | ROCm 5.7 + Strata build with gfx803 patches (`-D__gfx803__=1`, `-DSTRATA_GEOMETRY=q4_lite`, `-DSTRATA_NATIVE_EXPERTS=ON`) |
 | `docker-compose.yml` | Compose service with GPU passthrough (`/dev/dri`, `/dev/kfd`), port binding to localhost, `--serve` + `--layer-split 20`. Reads `.env` automatically. |
-| `run.sh` | Wrapper: single-shot generate or `--serve` mode with `--layer-split`. Reads `.env` automatically. |
-| `strata-gfx803.json` | Server config for terminal/serve/server.py (COPY'd into the image) |
+| `run.sh` | Wrapper: single-shot generate or `--serve` mode with `--layer-split`. Reads `.env` automatically; model selection via `STRATA_MODEL_SUBDIR` / `STRATA_MODEL_NAME` / `STRATA_PLE_GGUF`. |
+| `strata-gfx803.json` | Server config template for terminal/serve/server.py (COPY'd into the image; model paths are `%%MODEL_SUBDIR%%`, `%%PLE_GGUF%%`, `%%MODEL_NAME%%` placeholders substituted at container startup) |
 | `patches/kernels.cu` | Patched: gates HIP `__device__` globals off `__gfx803__` |
 | `patches/gemm.cu` | Patched: gates HIP `__device__` globals off `__gfx803__` |
 | `expert-profile.bin` | Uniform 40×256 expert profile (needed by `--spec`). Regenerate with `make_profile.py` if needed. |
